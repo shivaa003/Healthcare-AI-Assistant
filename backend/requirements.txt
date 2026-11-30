@@ -1,0 +1,11 @@
+# Healthcare AI Assistant — backend (demo mode needs only these)
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pypdf>=4.0
+python-dotenv>=1.0
+requests>=2.31
+python-multipart>=0.0.9
+
+# Optional — production Pinecone ingestion (see ingest.py)
+# pinecone>=3.0
+# tqdm>=4.66

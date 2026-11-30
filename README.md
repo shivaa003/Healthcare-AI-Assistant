@@ -1,146 +1,152 @@
-# 🏥 Healthcare Knowledge Chatbot
+# 🏥 Healthcare AI Assistant
 
-An intelligent **RAG (Retrieval-Augmented Generation)** chatbot that answers healthcare-related questions by searching medical PDFs and generating accurate responses using **Google Gemini AI**.
+A full-stack **RAG healthcare chatbot** that answers questions about diabetes,
+hypertension and fever using a curated medical knowledge base — with cited
+sources for every answer.
 
----
+Works **out of the box with no API keys** (demo mode). Add a Gemini key and the
+same UI switches to LLM-generated answers.
 
-## 🌟 Features
-
-- 📄 **PDF Document Processing** – Upload and analyze medical PDFs  
-- 🔍 **Semantic Search** – Embedding-based intelligent retrieval  
-- 🤖 **AI-Powered Answers** – Uses Gemini 2.0 Flash  
-- 📚 **Source Attribution** – Shows document references with scores  
-- 💬 **Conversation History** – Maintains context across queries  
-- ⚡ **Rate Limiting Handling** – Graceful API usage control  
-- 🔗 **REST API** – Easy frontend integration  
-- 🎨 **React Frontend (Coming Soon)**  
+![stack](https://img.shields.io/badge/stack-FastAPI%20%2B%20React%20%2B%20Vite-0d9488)
+![mode](https://img.shields.io/badge/runs%20offline-demo%20mode-14b8a6)
 
 ---
 
-## 🚀 Quick Start
+## ✨ Features
 
-### 🔧 Prerequisites
-
-- Python 3.9+
-- Node.js 16+ (optional frontend)
-- Gemini API Key
-- Pinecone API Key
+- **Chat assistant** with conversation history, typing indicator, copy-to-clipboard
+  and markdown answers.
+- **Cited sources** — every answer shows which document it came from plus a
+  relevance score you can expand.
+- **Knowledge base browser** — see the topics covered and every indexed document.
+- **PDF upload** — drag & drop a PDF and it is chunked and searchable immediately.
+- **Dashboard** — questions asked, average relevance/latency, most-asked topics,
+  system mode and uptime.
+- **Health indicators** — live backend status pill, demo/live mode badge.
+- **Graceful demo mode** — no keys, no external vector DB, no network calls needed.
+- **Optional upgrades** — Gemini answers (`GEMINI_API_KEY`), Pinecone ingestion.
+- **API docs** — OpenAPI/Swagger at `/docs`.
 
 ---
 
-### 📥 Installation
+## 🏗 Architecture
 
-#### 1. Clone Repository
-```bash
-git clone https://github.com/yourusername/healthcare-chatbot.git
-cd healthcare-chatbot
+```
+frontend/  React 18 + Vite  ──HTTP──▶  backend/  FastAPI
+   ├ Chat           /api/chat                     ├ knowledge.py  (BM25 retrieval,
+   ├ Knowledge Base /api/documents /api/upload    │                PDF chunking,
+   └ Dashboard      /api/stats                    │                extractive answers)
+                                                  └ data/*.pdf      (knowledge source)
 ```
 
-#### 2. Create Virtual Environment
-```bash
-python -m venv venv
-source venv/bin/activate      # Linux/Mac
-venv\Scripts\activate         # Windows
-```
+**Retrieval** — `backend/knowledge.py` implements a dependency-free BM25 search
+over sentence-packed chunks. PDF page furniture (running headers, page numbers,
+reference lists) is stripped and prose sentences are quality-filtered, so demo
+answers read like real text.
 
-#### 3. Install Dependencies
+**Answering**
+| Mode | Trigger | How answers are produced |
+| ---- | ------- | ------------------------ |
+| Demo | default | Top sentences from the best-matching chunks, ranked by query + intent terms |
+| Live | `GEMINI_API_KEY` set | Gemini generates the answer from the retrieved context (retrieval stays local) |
+
+If Gemini fails or returns nothing, the app silently falls back to demo answers.
+
+---
+
+## 🚀 Quick start
+
+### 1. Backend (port 8000)
 ```bash
 pip install -r requirements.txt
-```
-
----
-
-### ⚙️ Environment Setup
-
-Create `.env` file inside **backend/**:
-
-```env
-GEMINI_API_KEY=your_gemini_api_key_here
-PINECONE_API_KEY=your_pinecone_api_key_here
-PINECONE_INDEX_NAME=healthcare-index
-
-EMBEDDING_MODEL=models/gemini-embedding-001
-LLM_MODEL=models/gemini-2.0-flash
-
-CHUNK_SIZE=800
-BATCH_SIZE=5
-DELAY_BETWEEN_BATCHES=5
-TOP_K_RESULTS=4
-```
-
----
-
-### 📂 Add Data
-```bash
-mkdir backend/data
-# Add your PDF files here
-```
-
----
-
-### 📊 Ingest Documents
-```bash
 cd backend
-python ingest.py
+python app.py
+```
+> On Debian/Ubuntu with PEP 668: `pip install --break-system-packages -r requirements.txt`
+
+First run indexes the bundled PDFs:
+```
+Indexed diabetes.pdf: 69 chunks from 35 pages
+PDF fever.pdf has no extractable text (likely scanned images)
+Knowledge base ready: 9 documents, 107 chunks (mode=demo)
 ```
 
----
-
-### ▶️ Run Server
+### 2. Frontend (port 5173)
 ```bash
-uvicorn app:app --reload --host 0.0.0.0 --port 8000
+cd frontend
+npm install
+npm run dev
 ```
+Open **http://localhost:5173** — the Vite dev server proxies `/api` to `:8000`.
 
----
-
-### 🧪 Test API
+### 3. Production build
 ```bash
-curl -X POST http://localhost:8000/chat \
-  -H "Content-Type: application/json" \
-  -d '{"message":"What are the symptoms of diabetes?"}'
+cd frontend && npm run build     # → frontend/dist
+```
+
+### Docker (both services)
+```bash
+docker compose up --build
+# web: http://localhost:8080   api: http://localhost:8000/docs
 ```
 
 ---
 
-## 📁 Project Structure
+## 🔑 Configuration
 
-```
-healthcare-chatbot/
-│
-├── backend/
-│   ├── app.py
-│   ├── ingest.py
-│   ├── query.py
-│   ├── data/
-│   └── requirements.txt
-│
-├── frontend/
-│   ├── src/
-│   ├── public/
-│   └── package.json
-│
-├── .env
-├── README.md
-└── .gitignore
-```
+Copy `backend/.env.example` → `backend/.env`.
+
+| Variable | Required | Purpose |
+| -------- | -------- | ------- |
+| `GEMINI_API_KEY` | no | Enables Gemini-generated answers (live mode) |
+| `LLM_MODEL` | no | Default `models/gemini-2.0-flash` |
+| `EMBEDDING_MODEL` | no | Reported in `/api/health` |
+| `PINECONE_API_KEY` | no | Only for `backend/ingest.py` |
+| `MAX_UPLOAD_MB` | no | Upload limit, default 10 |
+
+> ⚠️ A previously committed file (`backend/new.py`) contained a hardcoded Pinecone
+> key. It has been **removed** — rotate that key in your Pinecone console.
 
 ---
 
-## 🛠️ Tech Stack
+## 🧪 Tests
 
-**Backend**
-- FastAPI
-- Python 3.9+
+```bash
+cd backend && python test.py        # smoke tests (no keys required)
+cd frontend && npm run build        # builds cleanly
+```
 
-**AI Models**
-- Embedding → gemini-embedding-001
-- Generation → gemini-2.0-flash
-
-**Database**
-- Pinecone
+Covers health, chat (diabetes/fever/greeting), documents, suggestions,
+knowledge, stats and search.
 
 ---
 
-## ⚠️ Disclaimer
+## 📚 Knowledge base
 
-This project is for educational purposes only. It does not provide medical advice. Always consult a healthcare professional.
+| Source | Content |
+| ------ | ------- |
+| `data/diabetes.pdf` | WHO guidelines, 35 pages |
+| `data/hypertension.pdf` | WHO hypertension guideline, 20 pages |
+| `data/fever.pdf` | 21 pages, **scanned images** → covered by curated guides |
+| curated guides | Fever (adults & children), red flags, diabetes, hypertension, lifestyle |
+
+Because `fever.pdf` has no extractable text, the fever topics are served by
+hand-written curated guides bundled in `knowledge.py` — the app reports the PDF
+as `scanned` in `/api/documents` so the UI can show it honestly.
+
+Add your own PDFs through the **Knowledge Base → upload** panel.
+
+---
+
+## 📖 Documentation
+
+- [`docs/API.md`](docs/API.md) — endpoint reference with example payloads
+- `/docs` — live Swagger UI
+- [`backend/.env.example`](backend/.env.example) — configuration template
+
+---
+
+## ⚕️ Disclaimer
+
+Educational information only. **Not medical advice.** Always consult a qualified
+healthcare professional about your personal health.
